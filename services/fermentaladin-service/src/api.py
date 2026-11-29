@@ -60,14 +60,19 @@ class FermentationPhase(BaseModel):
     )
     Phase: int = Field(description="Phase index (1-based).", examples=[1])
     Q_Air: float = Field(description="Air flow rate [NL/min].", examples=[80.0])
-    Bolus_C: float = Field(description="Carbon substrate bolus at phase start [g/L].", examples=[100.0])
-    Feed_C: float = Field(description="Carbon substrate feed rate [g/(L·h)].", examples=[0.0])
-    Bolus_N: float = Field(description="Nitrogen substrate bolus at phase start [g/L].", examples=[5.0])
-    Feed_N: float | None = Field(default=None, description="Nitrogen substrate feed rate (currently unused).")
+    Bolus_C: float = Field(description="C-source bolus volume at phase start [L].", examples=[1.0])
+    Feed_C: float = Field(description="C-source feed rate [L/h].", examples=[0.0])
+    Bolus_N: float = Field(description="N-source bolus volume at phase start [L].", examples=[0.5])
+    Feed_N: float | None = Field(default=0.0, description="N-source feed rate [L/h].")
     Drehzahl: float = Field(description="Stirrer speed [rpm].", examples=[500.0])
     Druck: float = Field(description="Overpressure [barg].", examples=[0.0])
     Dauer: float = Field(description="Phase duration [h].", examples=[10.0])
-    V_L: float = Field(description="Liquid volume [L].", examples=[100.0])
+    V_Start: float | None = Field(
+        default=None,
+        description="Starting liquid volume [L]. Required for phase 1.",
+        examples=[25.0],
+    )
+    V_L: float | None = Field(default=None, description="Deprecated alias for V_Start.")
     T: float = Field(description="Temperature [°C].", examples=[30.0])
     pH: float = Field(description="pH value.", examples=[6.5])
     DO: float | None = Field(
@@ -79,10 +84,12 @@ class FermentationPhase(BaseModel):
     c_x0: float | None = Field(
         default=None,
         description="Initial biomass concentration [g/L]. Required for phase 1.",
-        examples=[0.1],
+        examples=[0.5],
     )
+    c_C_Source: float = Field(default=250.0, description="C-source stock concentration [g/L].")
+    c_N_Source: float = Field(default=250.0, description="N-source stock concentration [g/L].")
     Q_in: float | None = Field(default=None, description="Inflow rate (currently unused).")
-    Q_Out: float | None = Field(default=None, description="Outflow rate (currently unused).")
+    Q_Out: float | None = Field(default=0.0, description="Outflow rate [L/h].")
 
 
 class HealthResponse(BaseModel):
@@ -97,7 +104,17 @@ class HealthResponse(BaseModel):
 def _phases_to_dataframe(phases: list[FermentationPhase]) -> pd.DataFrame:
     """Convert a list of FermentationPhase Pydantic models to the DataFrame
     format expected by ``calculate()``."""
-    return pd.DataFrame([phase.model_dump() for phase in phases])
+    rows = []
+    for phase in phases:
+        row = phase.model_dump()
+        # Keep the old V_L clients and the new V_Start clients working while
+        # the calculation reads V_Start.
+        row["V_Start"] = row["V_Start"] if row["V_Start"] is not None else row["V_L"]
+        row["V_L"] = row["V_L"] if row["V_L"] is not None else row["V_Start"]
+        row["Feed_N"] = 0.0 if row["Feed_N"] is None else row["Feed_N"]
+        row["Q_Out"] = 0.0 if row["Q_Out"] is None else row["Q_Out"]
+        rows.append(row)
+    return pd.DataFrame(rows)
 
 
 def _run_simulation(phases: list[FermentationPhase]) -> pd.DataFrame:
@@ -112,6 +129,8 @@ def _run_simulation(phases: list[FermentationPhase]) -> pd.DataFrame:
         raise HTTPException(status_code=422, detail="'DO' (dissolved oxygen) is required for phase 1.")
     if phase_1.c_x0 is None:
         raise HTTPException(status_code=422, detail="'c_x0' (initial biomass) is required for phase 1.")
+    if phase_1.V_Start is None and phase_1.V_L is None:
+        raise HTTPException(status_code=422, detail="'V_Start' (starting volume) is required for phase 1.")
 
     input_df = _phases_to_dataframe(phases)
 
@@ -166,7 +185,7 @@ def get_models() -> dict[str, Any]:
         "Runs the ODE-based multi-phase fermentation simulation and returns the "
         "result as a column-keyed JSON object (pandas ``DataFrame.to_json()`` format). "
         "Each key is a result column name; the value is an object mapping row index to value.\n\n"
-        "**Phase 1 requirements:** `Model`, `DO`, and `c_x0` must be provided."
+        "**Phase 1 requirements:** `Model`, `DO`, `c_x0`, and `V_Start` must be provided."
     ),
 )
 def simulate_df(phases: list[FermentationPhase]) -> dict[str, Any]:
@@ -188,7 +207,7 @@ def simulate_df(phases: list[FermentationPhase]) -> dict[str, Any]:
         "- **Chart_2** — Aeration parameters (pressure, aeration rate, stirrer speed, dissolved O₂)\n"
         "- **Chart_3** — Products and volume (biomass, product concentration, liquid volume)\n"
         "- **Chart_4** — Off-gas analysis (OUR, RQ)\n\n"
-        "**Phase 1 requirements:** `Model`, `DO`, and `c_x0` must be provided."
+        "**Phase 1 requirements:** `Model`, `DO`, `c_x0`, and `V_Start` must be provided."
     ),
 )
 def simulate_chart(phases: list[FermentationPhase]) -> dict[str, Any]:

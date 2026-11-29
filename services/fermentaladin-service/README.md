@@ -238,20 +238,24 @@ The request body for both `/simulate/df` and `/simulate/chart` is a **JSON array
 | `Model` | string | **Phase 1 only** | Organism model ID (`"1"`–`"4"`) |
 | `DO` | float | **Phase 1 only** | Dissolved oxygen at phase start [% saturation] |
 | `c_x0` | float | **Phase 1 only** | Initial biomass concentration [g/L] |
+| `V_Start` | float | **Phase 1 only** | Starting liquid volume [L] |
+| `c_C_Source` | float | No | C-source stock concentration [g/L], default 250 |
+| `c_N_Source` | float | No | N-source stock concentration [g/L], default 250 |
 | `Q_Air` | float | Yes | Air flow rate [NL/min] |
-| `Bolus_C` | float | Yes | Carbon substrate bolus at phase start [g/L] |
-| `Feed_C` | float | Yes | Carbon substrate feed rate [g/(L·h)] |
-| `Bolus_N` | float | Yes | Nitrogen substrate bolus at phase start [g/L] |
-| `Feed_N` | float | No | Nitrogen substrate feed rate (currently unused) |
+| `Bolus_C` | float | Yes | C-source bolus volume at phase start [L] |
+| `Feed_C` | float | Yes | C-source feed rate [L/h] |
+| `Bolus_N` | float | Yes | N-source bolus volume at phase start [L] |
+| `Feed_N` | float | No | N-source feed rate [L/h], default 0 |
 | `Drehzahl` | float | Yes | Stirrer speed [rpm] |
 | `Druck` | float | Yes | Overpressure [barg] |
 | `Dauer` | float | Yes | Phase duration [h] |
-| `V_L` | float | Yes | Liquid volume [L] |
 | `T` | float | Yes | Temperature [°C] |
 | `pH` | float | Yes | pH value |
 | `Dichte` | float | No | Density (currently unused) |
 | `Q_in` | float | No | Inflow rate (currently unused) |
-| `Q_Out` | float | No | Outflow rate (currently unused) |
+| `Q_Out` | float | No | Outflow rate [L/h], default 0 |
+
+`V_L` is still accepted as a deprecated alias for `V_Start`.
 
 Phases 2–N **inherit** the dissolved-oxygen and biomass end-state from the previous phase. `Model`, `DO`, and `c_x0` are ignored if provided in those phases.
 
@@ -261,18 +265,22 @@ Phases 2–N **inherit** the dissolved-oxygen and biomass end-state from the pre
   {
     "Model": "1",
     "Phase": 1,
-    "Q_Air": 80.0,
-    "Bolus_C": 100.0,
+    "Q_Air": 10.0,
+    "Bolus_C": 1.0,
     "Feed_C": 0.0,
-    "Bolus_N": 5.0,
-    "Drehzahl": 500.0,
-    "Druck": 0.0,
+    "Bolus_N": 0.5,
+    "Feed_N": 0.0,
+    "Drehzahl": 800.0,
+    "Druck": 0.01,
     "Dauer": 10.0,
-    "V_L": 100.0,
+    "V_Start": 25.0,
     "T": 30.0,
-    "pH": 6.5,
+    "pH": 7.0,
     "DO": 100.0,
-    "c_x0": 0.1
+    "c_x0": 0.5,
+    "c_C_Source": 250.0,
+    "c_N_Source": 250.0,
+    "Q_Out": 0.0
   }
 ]
 ```
