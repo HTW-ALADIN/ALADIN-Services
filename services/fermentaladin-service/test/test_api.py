@@ -62,3 +62,15 @@ def test_simulation_accepts_the_new_inputs():
     result = _run_simulation([phase()])
 
     assert not result.empty
+
+
+def test_derived_columns_keep_their_inputs():
+    result = _run_simulation(
+        [phase(Q_Air=10, Drehzahl=800, Druck=0.01)],
+    )
+
+    assert result["V_L"].iloc[0] == pytest.approx(25)
+    assert result["Begasungsrate"].iloc[0] == pytest.approx(10)
+    assert result["Drehzahl"].iloc[0] == pytest.approx(800)
+    assert result["Druck"].iloc[0] == pytest.approx(0.01)
+    assert result["c_DO_proz"].iloc[0] == pytest.approx(100)
