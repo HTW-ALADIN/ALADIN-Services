@@ -39,7 +39,7 @@ def calculate(ferm_param_in_df: pd.DataFrame) -> pd.DataFrame:
     # Nebenberechnung
     [model_param, ferm_param_df] = Nebenrechnungen(model_param_in, ferm_param_in_df)
     # global constants
-    data_rate = 30  # data rate per hour
+    data_rate = 15  # data rate per hour
     Vm_norm = 22.41396954  # molares Volumen in NL/mol bei Normbedingungen (0°C und 101,325 kPa)
     c_O2_Luft = 0.2095  # Sauerstoffgehalt Luft in mol(O2)/mol(Luft)
     c_CO2_Luft = 0.0004147  # CO2 Gehalt der Luft in mol(CO2)/mol(Luft)

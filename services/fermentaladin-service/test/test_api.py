@@ -74,3 +74,9 @@ def test_derived_columns_keep_their_inputs():
     assert result["Drehzahl"].iloc[0] == pytest.approx(800)
     assert result["Druck"].iloc[0] == pytest.approx(0.01)
     assert result["c_DO_proz"].iloc[0] == pytest.approx(100)
+
+
+def test_sampling_matches_the_authoritative_remote():
+    result = _run_simulation([phase(Dauer=10)])
+
+    assert len(result) == 150
