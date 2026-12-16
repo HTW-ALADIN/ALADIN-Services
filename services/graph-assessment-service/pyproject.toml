@@ -7,15 +7,23 @@ requires-python = ">=3.11"
 # Lower bound = the oldest version that has the calls used here.
 # Upper bound = the next major version, which has not been tested.
 dependencies = [
+    "fastapi>=0.115,<1",     # REST API and generated OpenAPI contract
     "jsonschema>=4.18,<5",  # checks the diagram JSON against notations/<NOTATION>/
     "networkx>=3.1,<4",     # builds, compares and probes the graphs
-    "pydantic>=2.0,<3",     # notation model and semantic settings
+    "pydantic>=2.11,<3",    # notation models and public JSON aliases
+    "uvicorn[standard]>=0.34,<1",  # production ASGI server
     "wn>=0.9,<2",           # OdeNet (German wordnet): synonyms
 ]
 
-[project.optional-dependencies]
+[project.scripts]
+graph-assessment = "src.graph_assessment_service.cli:main"
+
+[dependency-groups]
 dev = [
+    "httpx2>=2.10,<3",
+    "mypy>=1.15,<2",
     "pytest>=8.0,<10",
+    "ruff>=0.9,<1",
 ]
 
 [tool.pytest.ini_options]
@@ -24,6 +32,29 @@ pythonpath = ["."]
 # test/ mirrors src/, so two test files may share a name -- importlib mode
 # needs no __init__.py to tell them apart.
 addopts = "--import-mode=importlib"
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+
+[[tool.mypy.overrides]]
+module = [
+    "src.config",
+    "src.knowledge.*",
+    "src.loading.*",
+    "src.mapping.*",
+    "src.notation.*",
+    "src.report.*",
+    "src.transform.*",
+]
+follow_imports = "skip"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
 
 [build-system]
 requires = ["setuptools>=64"]

@@ -7,3 +7,18 @@ src/knowledge/wordnet/data/downloads/
 
 # written by a run when config.COLLECT_GLOSSARY is on
 glossary/
+
+# local Python and quality-tool state
+.coverage
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.uv-cache/
+.venv/
+__pycache__/
+coverage.xml
+dist/
+htmlcov/
+
+# generated from the live FastAPI application
+graph-assessment-service.openapi.json

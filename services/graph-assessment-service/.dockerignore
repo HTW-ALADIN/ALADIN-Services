@@ -1,0 +1,12 @@
+.git
+.gitignore
+.mypy_cache
+.pytest_cache
+.ruff_cache
+.uv-cache
+.venv
+__pycache__
+dist
+src/knowledge/wordnet/data/downloads
+src/knowledge/wordnet/data/wn.db
+test
