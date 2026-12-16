@@ -77,7 +77,9 @@ def facts_of(op, graphs, sub, notation):
             a, b = op["endpoints"]
             types = (node_type(sub.nodes[a]), node_type(sub.nodes[b]))
             specs = notation.edge_property_specs(*types)
-            actual = edge_props_raw(*types, _edge_attrs(sub, a, b, op.get("properties")), notation)
+            key = op.get("edge_key")
+            attributes = sub[a][b][key] if key is not None else _edge_attrs(sub, a, b, op.get("properties"))
+            actual = edge_props_raw(*types, attributes, notation)
             facts.update(_correction(op, actual, specs))
 
             if "expected" in facts:

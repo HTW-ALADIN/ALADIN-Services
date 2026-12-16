@@ -75,7 +75,9 @@ The same form once more, machine-readable: diff_ops.schema.json next door.
 Nobody reads it during a run -- it defines what this module may produce.
 '''
 
-from src.notation.diagram import (edge_props, edge_props_raw, node_props, node_props_raw,
+from collections import defaultdict, deque
+
+from src.notation.diagram import (canonical, edge_props, edge_props_raw, node_props, node_props_raw,
                        node_type)
 from src.mapping.mapping import ASSUMED_SOURCES
 
@@ -112,7 +114,14 @@ def deviations(ref, sub, mapping, notation, ambiguous_as_ops=True):
         removed = [s for s in mapping.unmatched_sub if s not in open_sub]
         skip_ref, skip_sub = open_ref, open_sub
 
-    new_ids = {r: _new_id(r, sub, mapping) for r in missing}
+    # Reserve original IDs so a generated suffix cannot claim another
+    # reference node's ID or one allocated earlier in this repair.
+    taken = set(sub) | set(ref)
+    new_ids = {}
+    for r in missing:
+        new_id = r if r not in sub else _new_id(r, taken)
+        new_ids[r] = new_id
+        taken.add(new_id)
 
     # ref node -> the ID it has in the repaired submission.
     # For paired nodes the partner's, for missing ones the newly assigned one.
@@ -207,10 +216,8 @@ def _edge_ops(ref, sub, sub_ids, skip_ref, skip_sub, notation):
     '''
     The edge findings: (remove, add, correct).
 
-    Compared node pair by node pair, both sides read in reference IDs. The
-    difference in count per pair gives the add and remove ops; values are
-    only compared when the reference has exactly one edge and there is
-    nothing to guess over there (one edge, or all equal).
+    Compare parallel edges as a multiset. Keep equal edges first, then pair
+    remaining edges in input order to identify updates, additions and removals.
 
     The edges of the removed nodes are included: no reference node has a
     partner there, so they lack a counterpart and become "remove".
@@ -228,39 +235,48 @@ def _edge_ops(ref, sub, sub_ids, skip_ref, skip_sub, notation):
         here = ref_pairs.get(pair, [])
         there = sub_pairs.get(pair, [])
 
-        for _ in range(len(there) - len(here)):
-            remove_ops.append({"op": "remove", "endpoints": list(pair)})
+        if here and there:
+            # Compare under the reference types, including after a node type correction.
+            types = here[0][1]
+            here, there = _unmatched_edges(here, there, types, notation)
+        paired = min(len(here), len(there))
+        for _, _, key in there[paired:]:
+            remove_ops.append({"op": "remove", "endpoints": list(pair), "edge_key": key})
 
-        for i in range(len(here) - len(there)):
-            add_ops.append(_add_edge_op(pair, here[i],
-                                        [ref_ids.get(end, end) for end in pair]))
+        for edge in here[paired:]:
+            add_ops.append(_add_edge_op(pair, edge, [ref_ids[end] for end in pair]))
 
-        # Compare values where the reference has exactly ONE edge. If there is
-        # more than one over there (a recursive relationship as a double
-        # edge), the remove ops above take away all but one -- which one stays
-        # is not said by the op. So the check runs against EVERY one: if even
-        # one differs, the remaining one has to be set to the reference
-        # value, and the modify carries it. Whichever edge stays, the right
-        # value is there afterwards.
-        #
-        # The submission edge is read under the REFERENCE types: for a pair
-        # with a type change it counts as it stands after the type correction.
-        # Under the old types there would e.g. be no cardinality, and the
-        # difference would be lost.
-        if len(here) == 1 and there:
-            expected = edge_props(*here[0][1], here[0][0], notation)
-            expected_raw = edge_props_raw(*here[0][1], here[0][0], notation)
-            diff = {}
-
-            for properties, _types in there:
-                diff.update(_differing_props(
-                    expected, edge_props(*here[0][1], properties, notation), expected_raw))
-
+        for (expected, types, ref_key), (actual, _, key) in zip(here, there):
+            diff = _differing_props(
+                edge_props(*types, expected, notation),
+                edge_props(*types, actual, notation),
+                edge_props_raw(*types, expected, notation),
+            )
             if diff:
-                modify_ops.append(
-                    {"op": "modify", "endpoints": list(pair), "properties": diff})
+                modify_ops.append({"op": "modify", "endpoints": list(pair), "properties": diff,
+                                   "edge_key": key, "ref_edge_key": ref_key})
 
     return remove_ops, add_ops, modify_ops
+
+
+def _unmatched_edges(expected, actual, types, notation):
+    def signature(edge):
+        properties = edge_props(*types, edge[0], notation)
+        return tuple((name, canonical(value)) for name, value in sorted(properties.items()))
+
+    by_signature = defaultdict(deque)
+    for i, edge in enumerate(actual):
+        by_signature[signature(edge)].append(i)
+
+    missing, matched = [], set()
+    for edge in expected:
+        candidates = by_signature[signature(edge)]
+        if candidates:
+            matched.add(candidates.popleft())
+        else:
+            missing.append(edge)
+
+    return missing, [edge for i, edge in enumerate(actual) if i not in matched]
 
 
 def _edges_by_pair(graph, sub_ids, skip=frozenset()):
@@ -273,7 +289,9 @@ def _edges_by_pair(graph, sub_ids, skip=frozenset()):
     '''
     bundled = {}
 
-    for u, v, properties in graph.edges(data=True):
+    edges = (graph.edges(keys=True, data=True) if graph.is_multigraph()
+             else ((u, v, None, properties) for u, v, properties in graph.edges(data=True)))
+    for u, v, key, properties in edges:
         if u in skip or v in skip:
             continue
 
@@ -286,7 +304,7 @@ def _edges_by_pair(graph, sub_ids, skip=frozenset()):
             pair = (u, v)
 
         types = (node_type(graph.nodes[u]), node_type(graph.nodes[v]))
-        bundled.setdefault(tuple(sorted(pair, key=str)), []).append((properties, types))
+        bundled.setdefault(tuple(sorted(pair, key=str)), []).append((properties, types, key))
 
     return bundled
 
@@ -363,8 +381,8 @@ def _add_node_op(ref, r, new_id, notation):
 
 def _add_edge_op(pair, edge, ref_pair):
     '''A reference edge as it would have to be created in the submission.'''
-    properties, _types = edge
-    op = {"op": "add", "endpoints": list(pair)}
+    properties, _types, key = edge
+    op = {"op": "add", "endpoints": list(pair), "ref_edge_key": key}
 
     if properties:
         op["properties"] = dict(properties)
@@ -374,20 +392,8 @@ def _add_edge_op(pair, edge, ref_pair):
     return op
 
 
-def _new_id(r, sub, mapping):
-    '''
-    Under which name a missing reference node is created.
-
-    The reference ID if it is free in the submission, otherwise with a
-    counter appended. An ID already taken would run into "add node: already
-    present" when applied, and the node would still be missing.
-    '''
-    if r not in sub:
-        return r
-
-    # Also what the mapping claims: during a run these are submission nodes
-    # and therefore already in it, but claimed is claimed.
-    taken = set(sub.nodes) | set(mapping.pairs.values())
+def _new_id(r, taken):
+    '''Find a free suffixed ID when the original is taken.'''
     i = 2
 
     while f"{r}_{i}" in taken:

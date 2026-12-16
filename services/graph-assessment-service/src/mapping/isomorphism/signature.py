@@ -11,7 +11,7 @@ attribute dicts of the edges to edge_match, not the types of their endpoints.
 Without the endpoint types every edge would get every edge property attached
 -- even an attribute edge that cannot carry a cardinality at all.
 
-The label is in no signature. The input graphs are never changed.
+Labels are excluded by default. The input graphs are never changed.
 '''
 
 from src.notation.diagram import canonical, edge_props, node_props, node_type
@@ -20,7 +20,7 @@ from src.notation.diagram import canonical, edge_props, node_props, node_type
 SIG = "sig"
 
 
-def signature_copy(graph, notation, with_properties=True):
+def signature_copy(graph, notation, with_properties=True, *, compare_labels=False):
     '''
     A copy of the same graph class that only carries signatures.
 
@@ -40,18 +40,23 @@ def signature_copy(graph, notation, with_properties=True):
     copy = graph.__class__()
 
     for node, attributes in graph.nodes(data=True):
-        copy.add_node(node, **{SIG: _node_signature(attributes, notation, with_properties)})
+        signature = _node_signature(attributes, notation, with_properties)
+        if compare_labels:
+            signature += (attributes.get("label"),)
+        copy.add_node(node, **{SIG: signature})
 
     if graph.is_multigraph():
         for u, v, key, properties in graph.edges(keys=True, data=True):
-            copy.add_edge(u, v, key=key,
-                          **{SIG: _edge_signature(graph, u, v, properties, notation,
-                                                  with_properties)})
+            signature = _edge_signature(graph, u, v, properties, notation, with_properties)
+            if compare_labels:
+                signature += (canonical(properties.get("label")),)
+            copy.add_edge(u, v, key=key, **{SIG: signature})
     else:
         for u, v, properties in graph.edges(data=True):
-            copy.add_edge(u, v,
-                          **{SIG: _edge_signature(graph, u, v, properties, notation,
-                                                  with_properties)})
+            signature = _edge_signature(graph, u, v, properties, notation, with_properties)
+            if compare_labels:
+                signature += (canonical(properties.get("label")),)
+            copy.add_edge(u, v, **{SIG: signature})
 
     return copy
 

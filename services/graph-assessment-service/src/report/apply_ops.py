@@ -40,6 +40,7 @@ def _apply_one(graph, op):
 
     if "endpoints" in op:
         u, v = op["endpoints"]
+        key = op.get("edge_key") if graph.is_multigraph() else None
 
         if kind == "add":
             if u not in graph or v not in graph:
@@ -49,17 +50,21 @@ def _apply_one(graph, op):
             return None
 
         if kind == "remove":
-            if not graph.has_edge(u, v):
+            if not (graph.has_edge(u, v, key) if key is not None else graph.has_edge(u, v)):
                 return f"remove edge {u}--{v}: not present"
 
-            graph.remove_edge(u, v)
+            if key is None:
+                graph.remove_edge(u, v)
+            else:
+                graph.remove_edge(u, v, key)
             return None
 
         if kind == "modify":
-            if not graph.has_edge(u, v):
+            if not (graph.has_edge(u, v, key) if key is not None else graph.has_edge(u, v)):
                 return f"modify edge {u}--{v}: not present"
 
-            _edge_attrs(graph, u, v).update(properties)
+            attrs = _edge_attrs(graph, u, v) if key is None else graph[u][v][key]
+            attrs.update(properties)
             return None
 
         return f"unknown op {kind!r}"

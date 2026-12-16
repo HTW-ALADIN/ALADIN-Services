@@ -44,6 +44,8 @@
         "endpoints": { "$ref": "#/$defs/id_pair" },
         "properties": { "$ref": "#/$defs/edge_properties" },
         "ref_endpoints": { "$ref": "#/$defs/id_pair" },
+        "edge_key": { "type": ["string", "integer", "null"] },
+        "ref_edge_key": { "type": ["string", "integer", "null"] },
         "assumed": { "$ref": "#/$defs/assumed" }
       },
       "allOf": [
