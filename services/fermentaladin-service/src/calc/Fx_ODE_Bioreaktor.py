@@ -130,7 +130,7 @@ def Bioreaktor_ODE(x, y, Mpar, Fpar):  # Hier werden die ODEs definiert
 
     # Berechnung des Volumens
 
-    v_L_r = Q_In - Fpar["Q_out"]
+    v_L_r = Q_In - Fpar["Q_Out"]
 
     return [cx_r, c_S1_r, c_S2_r, c_P_r, c_DO_r, c_O2_Out_r, c_CO2_Out_r, v_L_r]
 
